@@ -1,0 +1,22 @@
+name = "larandom-fotos"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+preview_urls = false
+keep_vars = true
+
+# archivo de fotos (Cloudflare lo crea solo la primera vez)
+[[kv_namespaces]]
+binding = "FOTOS"
+
+# como mucho 12 envíos por minuto desde una misma conexión
+[[ratelimits]]
+name = "ENVIOS"
+namespace_id = "7110"
+simple = { limit = 12, period = 60 }
+
+# como mucho 10 contraseñas falladas por minuto
+[[ratelimits]]
+name = "INTENTOS"
+namespace_id = "7111"
+simple = { limit = 10, period = 60 }
