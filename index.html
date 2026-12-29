@@ -57,6 +57,7 @@ button:focus-visible{outline:2px solid var(--lima);outline-offset:-4px}
 #clips .soc a:hover,#clips .soc a:focus-visible{color:var(--n)}#clips .soc a:focus-visible i{outline:3px solid #fff;outline-offset:8px}
 @media(max-width:640px){#clips .soc ul{display:grid;grid-template-columns:auto auto;justify-content:center;gap:16px 26px}#clips .soc>p{margin-bottom:24px}}
 .clips #close{display:block}.clips #film{display:none}
+#clips .vf{margin:auto;width:100%;padding:16px 0;text-align:center}#clips .vf ul{gap:26px 22px;padding-top:26px}#clips .vf li{width:clamp(140px,19vw,230px)}#clips .vf img{aspect-ratio:880/1074;border:0;border-radius:3px;margin:0}
 @media(max-width:900px){#clips li{width:calc((100% - 36px)/3)}}
 @media(max-width:640px){#clips{bottom:96px}#clips ul{padding:8px 16px;gap:16px 12px}#clips li{width:calc((100% - 12px)/2)}#clips b{font-size:15px}#clips span{font-size:13px}}
 #count{position:fixed;left:0;right:0;bottom:64px;text-align:center;font-weight:900;font-size:clamp(120px,23vh,230px);line-height:1;color:#ff1f14;text-shadow:0 0 22px #ff1f14b0,0 0 70px #ff1f1480;pointer-events:none}
@@ -174,9 +175,10 @@ const SOCIAL=[
 ];
 
 /* ───────── FOTOS DE LOS FANS ─────────
-   ENVIO: dirección de vuestro formulario o servidor (recibe un POST con el campo «foto»). Con ella, la foto os llega sola.
-   Vacía: el fan la comparte desde su móvil, o la guarda y os la manda por Instagram o correo. */
-const FANS={ENVIO:'',instagram:'https://ig.me/m/larandomcollective',correo:'larandomcollective@gmail.com'};
+   En larandom.xyz la foto llega sola a vuestra galería privada (el código está en la carpeta fotos/ del repositorio), y solo
+   las que aprobáis salen en «Vuestras fotos». En cualquier otro sitio, el fan la comparte o la guarda y os la manda. */
+const FOTOS=/^(www\.)?larandom\.xyz$/.test(location.hostname)?'https://larandom-fotos.larandomcollective.workers.dev':'';
+const FANS={ENVIO:FOTOS&&FOTOS+'/foto',instagram:'https://ig.me/m/larandomcollective',correo:'larandomcollective@gmail.com'};
 
 /* ───────── utilidades ───────── */
 const $=s=>document.querySelector(s), D=Math.PI/180;
@@ -584,10 +586,12 @@ const PHOTO=(()=>{const BEEP=[.1,.9,1.7],SHOT=2.6;let on=false,t0=0,blur=0,goal=
     try{ac??=new (window.AudioContext||webkitAudioContext)();ac.resume();if(buf){src=ac.createBufferSource();src.buffer=buf;src.connect(ac.destination);src.start()}}catch(e){console.warn('sin sonido',e)}}
   function start(){clear();probe();seq=0;go('foto1')}
   const B=(a,t,c='')=>`<button data-a="${a}" class="${c}">${t}</button>`;
-  const BAR={foto1:()=>B('cam','Hazte una foto','go')+B('again','Otra foto'),rick:()=>B('cam','Hazte una foto','go')+B('again','Otra foto'),
+  let VF=[];const vf=()=>VF.length?B('vf','Vuestras fotos'):'';
+  const NOTA=FANS.ENVIO?`Al enviarla, aceptas que LaRandom la publique en su web si la aprueba. Si eres menor, pide permiso a tus padres. Para borrarla: ${FANS.correo}`:'La foto no sale de tu dispositivo hasta que la envías.';
+  const BAR={foto1:()=>B('cam','Hazte una foto','go')+B('again','Otra foto')+vf(),rick:()=>B('cam','Hazte una foto','go')+B('again','Otra foto')+vf(),
     wait:()=>B('back','Cancelar'),live:()=>B('shoot','Disparar','go')+B('back','Cancelar'),nocam:()=>B('pick','Subir una foto','go')+B('back','Volver'),
     fan:()=>B('send','Enviar a LaRandom','go')+B('cam','Repetir'),
-    mail:()=>`<a class="go" href="${FANS.instagram}" target="_blank" rel="noopener">Abrir Instagram</a><a href="mailto:${FANS.correo}?subject=${encodeURIComponent('Mi foto para LaRandom')}" target="_blank" rel="noopener">Correo</a>`+B('cam','Repetir'),done:()=>B('cam','Otra más')+B('back','Volver')};
+    mail:()=>`<a class="go" href="${FANS.instagram}" target="_blank" rel="noopener">Abrir Instagram</a><a href="mailto:${FANS.correo}?subject=${encodeURIComponent('Mi foto para LaRandom')}" target="_blank" rel="noopener">Correo</a>`+B('cam','Repetir'),done:()=>B('cam','Otra más')+vf()+B('back','Volver')};
   function show(k,note=''){bar.innerHTML=`<div>${BAR[k]()}</div><small>${note}</small>`;bar.className='on';bar.querySelector('button,a').focus({preventScroll:true})}
   async function openCam(){const my=++turn;noTube();camOff();mode='live';show('wait','Tu navegador te pedirá permiso para usar la cámara.');
     try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280},height:{ideal:1280}},audio:false});if(my!==turn){s.getTracks().forEach(t=>t.stop());return}
@@ -598,7 +602,7 @@ const PHOTO=(()=>{const BEEP=[.1,.9,1.7],SHOT=2.6;let on=false,t0=0,blur=0,goal=
   async function send(){const my=turn,b=bar.querySelector('[data-a=send]');b.disabled=true;const blob=await polaroid(),name='larandom-polaroid.jpg',file=new File([blob],name,{type:'image/jpeg'});
     if(FANS.ENVIO){b.textContent='Enviando…';let ok=false;try{let l=await polaroid('image/webp',.8);if(l?.type!=='image/webp')l=await polaroid('image/jpeg',.8); // el iPhone no sabe crear WebP: manda un JPG ligero
       const f=new FormData();f.append('foto',l,'larandom-polaroid.'+(l.type==='image/webp'?'webp':'jpg'));ok=(await fetch(FANS.ENVIO,{method:'POST',body:f,headers:{Accept:'application/json'}})).ok}catch{}
-      if(my===turn)ok?show('done','Enviada. Gracias por la foto.'):show('fan','No se ha podido enviar. Prueba otra vez.');return}
+      if(my===turn)ok?show('done','Enviada. Si la aprobamos, saldrá en «Vuestras fotos».'):show('fan','No se ha podido enviar. Prueba otra vez.');return}
     if(navigator.canShare?.({files:[file]}))try{await navigator.share({files:[file],text:'Mi foto para @larandomcollective'});if(my===turn)show('mail','¿Se la has mandado a @larandomcollective? Si no, aún puedes hacerlo por aquí.');return}catch(e){if(e.name==='AbortError'){if(my===turn)show('fan','La foto no sale de tu dispositivo hasta que la envías.');return}}
     let saved=false;try{if(dl){await dl.save({filename:name,data:blob});saved=true}else if(!window.claude){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),9e3);saved=true}}catch{}
     if(my===turn)show('mail',saved?'Foto guardada. Mándanosla por Instagram o por correo.':'Aquí no se puede guardar la foto. Haz una captura y mándanosla por Instagram o por correo.')}
@@ -610,17 +614,20 @@ const PHOTO=(()=>{const BEEP=[.1,.9,1.7],SHOT=2.6;let on=false,t0=0,blur=0,goal=
     if(phase<2&&t>=SHOT+.35){phase=2;$('#photo').hidden=false;P.dataset.m=mode;P.className='in';dance(0)}
     if(phase<3&&t>=SHOT+1.05){phase=3;P.className='shake'}
     if(phase<4&&t>=SHOT+2.65){phase=4;P.className='';P.offsetWidth;P.className='show';if(mode==='rick')tube()}
-    if(phase<5&&t>=SHOT+3.9){phase=5;show(mode,mode==='fan'?'La foto no sale de tu dispositivo hasta que la envías.':'')}
+    if(phase<5&&t>=SHOT+3.9){phase=5;show(mode,mode==='fan'?NOTA:'')}
     if(phase>3&&mode==='rick'&&!still){const f=t*12|0;if(f!==frame){frame=f;dance(f)}}}
   const video=(e,a)=>{if(yt&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey){e.preventDefault();noTube();playClip(['','Never Gonna Give You Up','Rick Astley','dQw4w9WgXcQ'],a)}};
   bar.onclick=e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a;
-    if(a==='again'){$('#photo').hidden=true;document.body.classList.remove('photo');go(++seq%2?'rick':'foto1')}
+    if(a==='vf')fotos(VF);else if(a==='again'){$('#photo').hidden=true;document.body.classList.remove('photo');go(++seq%2?'rick':'foto1')}
     else if(a==='cam')openCam();else if(a==='shoot'){if($('#live').videoWidth)go('fan')}else if(a==='pick')$('#file').click();else if(a==='send')send();
     else if(a==='back'){turn++;camOff();mode='foto1';P.dataset.m='foto1';P.className='show';show('foto1')}};
   $('#file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const i=await createImageBitmap(f);grab(i,i.width,i.height,false);bar.className='';mode='fan';on=true;phase=1;t0=performance.now()-(SHOT+.3)*1000}catch{show('nocam','No hemos podido leer esa imagen. Prueba con otra.')}};
   $('#rick').onclick=e=>video(e,$('#rick'));
   $('#photo').onclick=e=>{if(e.target===$('#photo'))focus(null)};
+  if(FOTOS)fetch(FOTOS+'/vuestras').then(r=>r.ok?r.json():[]).then(l=>{if(Array.isArray(l))VF=l.filter(i=>/^[0-9a-f-]+$/.test(i))}).catch(()=>0);
   return{start,stop:clear,update,dance}})();
+// «Vuestras fotos»: las Polaroids aprobadas, en el mismo panel desenfocado que los videoclips
+const fotos=l=>{PHOTO.stop();haze(true);$('#say').replaceChildren();const c=$('#clips');c.innerHTML=`<div class="vf"><h2>Vuestras fotos</h2><ul>${l.map((i,n)=>`<li style="--g:${n%2?3:-3}deg;--d:${Math.min(n,12)*45}ms"><img loading="lazy" alt="Polaroid enviada por un fan" src="${FOTOS}/p/${i}"></li>`).join('')}</ul></div>`;c.querySelectorAll('img').forEach(i=>i.onerror=()=>i.parentNode.remove());c.setAttribute('aria-label','Vuestras fotos');c.offsetWidth;clips(true)};
 let from=null;const stop=()=>{if($('#play').hidden)return false;$('#play').hidden=true;$('#play').replaceChildren();$('#clips').inert=!document.body.classList.contains('clips');from?.focus();return true};
 function playClip([f,t,a,id,file],el){from=el;const P=$('#play'),v=document.createElement('div');v.className='v';let m;
   if(file){m=document.createElement('video');m.src=file;m.controls=m.autoplay=m.playsInline=true;m.poster=`clips/${f}.jpg`}
@@ -628,7 +635,7 @@ function playClip([f,t,a,id,file],el){from=el;const P=$('#play'),v=document.crea
   v.append(m);const p=document.createElement('p');p.innerHTML=`<button>Volver</button><b>${t}</b><a href="https://www.youtube.com/watch?v=${id}" target="_blank" rel="noopener">Ver en YouTube</a>`;p.firstChild.onclick=stop;
   P.replaceChildren(v,p);P.hidden=false;$('#clips').inert=true;p.firstChild.focus()}
 $('#play').onclick=e=>{if(e.target===$('#play'))stop()};
-$('#clips').onclick=e=>{const l=e.target.closest('a');if(!l)return focus(null);const c=CLIPS[l.dataset.clip];
+$('#clips').onclick=e=>{if(e.target.closest('.vf li'))return;const l=e.target.closest('a');if(!l)return focus(null);const c=CLIPS[l.dataset.clip];
   if(c&&(c[4]||yt)&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey){e.preventDefault();playClip(c,l)}};$('#close').onclick=()=>focus(null);
 // saved: dónde estaba la cámara justo antes de abrir algo; al cerrar vuelve ahí
 const drop=()=>{saved=null;now=null};
