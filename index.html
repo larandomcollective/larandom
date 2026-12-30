@@ -507,6 +507,17 @@ const MENU=['larandom','videoclips','redes','eventos','management','camara']; //
 $('#nav').innerHTML=MENU.map(id=>all.find(s=>s.id===id)).map(s=>`<button data-id="${s.id}" aria-pressed="false">${s.menu||s.nav}</button>`).join('');
 const say=s=>{const e=$('#say');e.replaceChildren();if(s){const b=document.createElement('b');b.textContent=s.nav;e.append(b,s.say);}};
 // cajas de neón de Redes sociales: su propio lienzo transparente encima de los enlaces
+// inclinar el móvil mueve las cajas de Redes, como el ratón en el ordenador. Cuenta el giro desde la postura en que lo tienes,
+// y esa postura se reajusta sola en unos segundos, así que da igual si estás de pie o tumbado.
+const TILT=(()=>{const q=new T.Quaternion(),q0=new T.Quaternion(),rel=new T.Quaternion(),e=new T.Euler(),o={on:false,x:0,y:0,z:0};let want=false,ok=typeof DeviceOrientationEvent!=='undefined'&&!DeviceOrientationEvent.requestPermission,ang=null,last=0;
+  const lim=v=>T.MathUtils.clamp(v,-1,1),hear=v=>{if(v.beta==null||v.gamma==null)return;const n=performance.now(),dt=Math.min(.1,(n-last)/1000),a=screen.orientation?.angle??window.orientation??0;last=n;
+    q.setFromEuler(e.set(v.beta*D,v.gamma*D,(v.alpha||0)*D,'ZXY'));if(!o.on||a!==ang){q0.copy(q);ang=a;o.on=true}
+    q0.slerp(q,1-Math.exp(-dt/3.5));rel.copy(q0).invert().multiply(q);e.setFromQuaternion(rel,'YXZ');const c=Math.cos(a*D),k=Math.sin(a*D),X=e.x*c-e.y*k,Y=e.x*k+e.y*c;
+    o.x=lim(-Y/(16*D));o.y=lim(-X/(16*D));o.z=lim(-e.z/(30*D))};
+  const sync=()=>{removeEventListener('deviceorientation',hear);o.on=false;o.x=o.y=o.z=0;if(want)addEventListener('deviceorientation',hear)};
+  // el iPhone pide permiso, y solo deja pedirlo dentro de un toque: por eso se llama al pulsar Redes
+  o.ask=()=>{if(ok||still||typeof DeviceOrientationEvent==='undefined')return;try{DeviceOrientationEvent.requestPermission().then(r=>{if(r==='granted'){ok=true;sync()}}).catch(()=>0)}catch{}};
+  o.use=v=>{want=v&&!still;sync()};return o})();
 const NEON=(()=>{let ren2,sc,cam2,box=[],raf=0,t0=0,root,els,mx=0,my=0,last=0;const M=44; // margen en px para el resplandor
   const loop=(w,r,z)=>{const h=w/2,sh=new T.Shape();sh.moveTo(-h+r,-h);sh.lineTo(h-r,-h);sh.quadraticCurveTo(h,-h,h,-h+r);sh.lineTo(h,h-r);sh.quadraticCurveTo(h,h,h-r,h);sh.lineTo(-h+r,h);sh.quadraticCurveTo(-h,h,-h,h-r);sh.lineTo(-h,-h+r);sh.quadraticCurveTo(-h,-h,-h+r,-h);return sh.getSpacedPoints(150).slice(3,-3).map(p=>new T.Vector3(p.x,p.y,z))};
   const mix=(c,k,w=0)=>{const q=new T.Color(c);q.convertLinearToSRGB();return`rgb(${[q.r,q.g,q.b].map(v=>Math.round(255*Math.min(1,(v+(1-v)*w)*k))).join()})`};
@@ -541,9 +552,9 @@ const NEON=(()=>{let ren2,sc,cam2,box=[],raf=0,t0=0,root,els,mx=0,my=0,last=0;co
   const ON=[.9,.1,.05,.7,.15,1,.4,1];
   function tick(n){raf=requestAnimationFrame(tick);const dt=Math.min(.05,(n-last)/1000);last=n;const t=(n-t0)/1000;box.forEach((b,i)=>{const a=els[i].parentNode,hot=a.matches(':hover,:focus-visible'),u=t-.25-i*.2,f=still?1:u<0?.03:u<.55?ON[u/.55*8|0]:1,k=1-Math.exp(-dt*9);b.k+=((hot?1.07:1)-b.k)*k;
       const lum=f*(hot?1.12:.97+.03*Math.sin(t*31+i*2));b.lit.forEach(([m,c])=>m.color.copy(c).multiplyScalar(lum));b.soft.forEach(m=>m.opacity=Math.min(1,f*(hot?1:.85)));
-      b.w.scale.setScalar(b.k);if(!still){b.g.rotation.y+=(mx*.42+Math.sin(t*.8+i)*.05-b.g.rotation.y)*k;b.g.rotation.x+=(my*.32+Math.cos(t*.7+i)*.04-b.g.rotation.x)*k}});ren2.render(sc,cam2)}
+      b.w.scale.setScalar(b.k);if(!still){const tx=TILT.on?TILT.x:mx,ty=TILT.on?TILT.y:my;b.g.rotation.z+=((TILT.on?TILT.z*.16:0)-b.g.rotation.z)*k;b.g.rotation.y+=(tx*.42+Math.sin(t*.8+i)*.05-b.g.rotation.y)*k;b.g.rotation.x+=(ty*.32+Math.cos(t*.7+i)*.04-b.g.rotation.x)*k}});ren2.render(sc,cam2)}
   addEventListener('pointermove',e=>{mx=e.clientX/innerWidth*2-1;my=e.clientY/innerHeight*2-1});addEventListener('resize',()=>raf&&layout());
-  return{stop(){cancelAnimationFrame(raf);raf=0},open(el){try{if(!ren2)build()}catch(e){console.warn('sin 3D en redes',e);return}root=el;els=[...el.querySelectorAll('i')];el.classList.add('gl');el.prepend(ren2.domElement);layout();cancelAnimationFrame(raf);last=t0=performance.now();raf=requestAnimationFrame(tick)}}})();
+  return{box:()=>box,stop(){cancelAnimationFrame(raf);raf=0;TILT.use(false)},open(el){try{if(!ren2)build()}catch(e){console.warn('sin 3D en redes',e);return}root=el;els=[...el.querySelectorAll('i')];el.classList.add('gl');el.prepend(ren2.domElement);layout();cancelAnimationFrame(raf);last=t0=performance.now();raf=requestAnimationFrame(tick);TILT.use(true)}}})();
 // paneles que salen sobre la farola desenfocada: Videoclips y Redes sociales
 const PANEL={
  videoclips:()=>'<ul>'+CLIPS.map(([f,t,a,id],i)=>`<li style="--d:${i*45}ms;--g:${i%2?2:-2}deg"><a data-clip="${i}" href="https://www.youtube.com/watch?v=${id}" target="_blank" rel="noopener"><img src="clips/${f}.jpg" alt="" width="672" height="288"><b>${t}</b><span>${a}</span></a></li>`).join('')+'</ul>',
@@ -639,7 +650,7 @@ $('#clips').onclick=e=>{if(e.target.closest('.vf li'))return;const l=e.target.cl
   if(c&&(c[4]||yt)&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey){e.preventDefault();playClip(c,l)}};$('#close').onclick=()=>focus(null);
 // saved: dónde estaba la cámara justo antes de abrir algo; al cerrar vuelve ahí
 const drop=()=>{saved=null;now=null};
-function focus(s){if(s&&!saved)saved={rot,y,d,x,free:mode==='free'};now=s;clips(false);PHOTO.stop();if(s===CAM)PHOTO.start();const pan=s&&PANEL[s.id];haze(!!pan);if(pan)clipT=setTimeout(()=>{const c=$('#clips');c.innerHTML=pan(s);c.setAttribute('aria-label',s.nav);c.offsetWidth;NEON.stop();if(c.querySelector('.soc'))NEON.open(c.querySelector('.soc'));clips(true)},still?0:1050); // primero se acerca, luego se desenfoca y sale el panel
+function focus(s){if(s&&!saved)saved={rot,y,d,x,free:mode==='free'};now=s;if(s?.id==='redes')TILT.ask();clips(false);PHOTO.stop();if(s===CAM)PHOTO.start();const pan=s&&PANEL[s.id];haze(!!pan);if(pan)clipT=setTimeout(()=>{const c=$('#clips');c.innerHTML=pan(s);c.setAttribute('aria-label',s.nav);c.offsetWidth;NEON.stop();if(c.querySelector('.soc'))NEON.open(c.querySelector('.soc'));clips(true)},still?0:1050); // primero se acerca, luego se desenfoca y sale el panel
   document.querySelectorAll('#nav button').forEach(b=>b.setAttribute('aria-pressed',!!s&&b.dataset.id===s.id));say(pan?null:s);
   if(!s&&saved){mode='back';tr=saved.rot+Math.round((rot-saved.rot)/(2*Math.PI))*2*Math.PI;ty=saved.y;td=saved.d;tx=saved.x;return}
   if(!s){mode='auto';tr=null;ty=4.45;td=20.5;tx=0;return}
@@ -665,7 +676,7 @@ function step(t,dt){PHOTO.update(dt);if(mode==='film'){filmT+=dt;const f=film(fi
     const c=t%4.2,auto=still?0:.16+2.5*Math.exp(-(((c-3.4)/.34)**2));vel+=((mode==='auto'?auto:0)-vel)*(1-Math.exp(-dt*(mode==='auto'?9:1.7)));rot+=vel*dt;if(mode==='free'&&(quiet+=dt)>4){mode='auto';td=Math.max(td,15)}}
   y+=(ty-y)*k;d+=(td-d)*k;x+=(tx-x)*k;pose(rot,y,d,x,t,dt)}
 function draw(){if(lens.uniforms.bl.value>.002){const bg=scene.background,sh=ren.shadowMap.autoUpdate;scene.background=null;scene.overrideMaterial=maskM;cam.layers.set(1);ren.shadowMap.autoUpdate=false;ren.setRenderTarget(mask);ren.setClearColor(0,1);ren.clear();ren.render(scene,cam);ren.setRenderTarget(null);cam.layers.set(0);scene.overrideMaterial=null;scene.background=bg;ren.shadowMap.autoUpdate=sh}comp.render()}
-window.LR={PHOTO,size,pose,speed:t=>Math.abs(film(t+.02)[0]-film(t-.02)[0])*D/.04,film:(t,dt)=>{const f=film(t);pose(f[0]*D,f[1],f[2],f[3],t,dt)},draw,focus,step,ren,state:()=>({mode,rot,y,d,x})};
+window.LR={PHOTO,TILT,NEON,size,pose,speed:t=>Math.abs(film(t+.02)[0]-film(t-.02)[0])*D/.04,film:(t,dt)=>{const f=film(t);pose(f[0]*D,f[1],f[2],f[3],t,dt)},draw,focus,step,ren,state:()=>({mode,rot,y,d,x})};
 ren.compile(scene,cam);
 // la imagen fija de la farola se queda hasta que la de verdad ya está dibujada debajo
 const show3d=()=>{const l=$('#load');l.style.opacity=0;setTimeout(()=>l.remove(),700);window.READY=1};
